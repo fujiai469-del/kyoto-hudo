@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kyoto Chintai Bookmarks - Final Fixed</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .custom-div-icon {
+      background: #f43f5e;
+      color: white;
+      border-radius: 50%;
+      border: 2px solid white;
+      text-align: center;
+      line-height: 28px;
+      font-weight: bold;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+      cursor: grab;
+    }
+    .custom-div-icon:active { cursor: grabbing; }
+  </style>
+</head>
+<body class="bg-white text-gray-900 antialiased min-h-screen">
+
+  <header class="border-b border-gray-100 py-5 px-6 sticky top-0 bg-white/80 backdrop-blur-md z-50">
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-rose-500">Kyoto Chintai Bookmarks</h1>
+        <p class="text-xs text-gray-400 mt-0.5">写真未選択でも確実に連続登録できる完全修正版</p>
+      </div>
+      
+      <div class="flex gap-2 w-full md:w-auto">
+        <input type="text" id="searchBar" oninput="render()" placeholder="メモや物件名で検索..." class="w-full md:w-60 px-4 py-1.5 text-xs border border-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-rose-500/20">
+        <button id="favFilterBtn" onclick="toggleFavFilter()" class="text-xs font-medium px-4 py-1.5 border border-gray-200 rounded-full hover:bg-gray-50 whitespace-nowrap">
+          ★ お気に入りのみ
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-8">
+    
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      
+      <div class="lg:col-span-7">
+        <div class="bg-gray-50 rounded-2xl p-5 mb-6 border border-gray-100">
+          <h2 class="text-sm font-bold text-gray-700 mb-3">🏠 新しい物件の登録</h2>
+          <form id="propertyForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <input type="text" id="title" placeholder="物件名 (例: ウインズコート京都西陣)" required class="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-rose-500">
+            <input type="text" id="price" placeholder="家賃 (例: 8.825万円)" required class="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-rose-500">
+            <input type="text" id="layout" placeholder="間取り・駅 (例: 1LDK / 今出川駅)" class="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-rose-500">
+            <input type="text" id="address" placeholder="住所 (例: 千本今出川)" class="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-rose-500">
+            <input type="url" id="url" placeholder="物件のURL (SUUMOなど)" class="sm:col-span-2 px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-rose-500">
+            <div class="sm:col-span-2 flex items-center gap-2 mt-1">
+              <label class="text-xs font-bold text-gray-500 whitespace-nowrap">写真を選択:</label>
+              <input type="file" id="imageUrl" accept="image/*" class="text-xs text-gray-500 file:mr-3 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-rose-50 file:text-rose-700 hover:file:bg-rose-100">
+            </div>
+            <div class="sm:col-span-2 flex justify-end mt-1">
+              <button type="submit" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-medium px-6 py-2 rounded-full transition-colors">
+                物件を追加する
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="propertyGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-16"></div>
+        <div id="emptyState" class="text-center py-20 text-gray-400 hidden">物件が見つかりません。</div>
+      </div>
+
+      <div class="lg:col-span-5">
+        <div class="sticky top-28 border border-gray-100 rounded-2xl overflow-hidden shadow-sm bg-gray-50">
+          <div class="p-3 bg-white border-b border-gray-100">
+            <span class="text-xs font-bold text-gray-700 flex items-center gap-1">📍 物件マップ</span>
+            <p class="text-[10px] text-gray-400 mt-0.5">※追加すると現在の地図の中心にピンが即座に落ちます。ドラッグで動かしてください。</p>
+          </div>
+          <div id="map" class="w-full h-[550px] z-0"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="border-t border-gray-200 pt-10 mt-10">
+      <h2 class="text-lg font-bold text-gray-900 mb-4">📊 保存済み物件の横比較</h2>
+      <div class="overflow-x-auto border border-gray-100 rounded-xl shadow-sm">
+        <table class="w-full text-left border-collapse text-sm bg-white">
+          <thead>
+            <tr class="bg-gray-50 border-b border-gray-100 font-bold text-gray-700">
+              <th class="p-3">物件名</th>
+              <th class="p-3">家賃</th>
+              <th class="p-3">間取り・駅</th>
+              <th class="p-3">住所</th>
+              <th class="p-3">メモ摘要</th>
+            </tr>
+          </thead>
+          <tbody id="compareTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    let properties = [];
+    let filterFavorites = false;
+    let map;
+    let markerLayer;
+
+    const kyotoImages = [
+      "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1545569341-9eb8b30979d9?auto=format&fit=crop&w=800&q=80",
+      "https://images.unsplash.com/photo-1528360983277-13d401cdc186?auto=format&fit=crop&w=800&q=80"
+    ];
+
+    function init() {
+      const saved = localStorage.getItem('kyoto_properties_ultimate_v1');
+      if (saved) {
+        properties = JSON.parse(saved);
+      }
+      
+      initMap();
+      render();
+    }
+
+    function initMap() {
+      map = L.map('map').setView([35.0116, 135.7681], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+
+      markerLayer = L.layerGroup().addTo(map);
+    }
+
+    function render() {
+      const grid = document.getElementById('propertyGrid');
+      const emptyState = document.getElementById('emptyState');
+      const searchQuery = document.getElementById('searchBar').value.toLowerCase();
+      
+      grid.innerHTML = '';
+      markerLayer.clearLayers(); 
+      
+      const filtered = properties.filter(p => {
+        const matchesSearch = p.title.toLowerCase().includes(searchQuery) || 
+                            (p.memo && p.memo.toLowerCase().includes(searchQuery)) || 
+                            (p.address && p.address.toLowerCase().includes(searchQuery)) ||
+                            (p.price && p.price.toLowerCase().includes(searchQuery)) ||
+                            (p.layout && p.layout.toLowerCase().includes(searchQuery));
+        const matchesFav = filterFavorites ? p.isFavorite : true;
+        return matchesSearch && matchesFav;
+      });
+
+      if (filtered.length === 0) {
+        emptyState.classList.remove('hidden');
+      } else {
+        emptyState.classList.add('hidden');
+      }
+
+      filtered.forEach((property) => {
+        const realIndex = properties.findIndex(p => p.id === property.id);
+        
+        const card = document.createElement('div');
+        card.className = 'flex flex-col group relative bg-white border border-gray-100 rounded-2xl p-4 shadow-sm';
+        
+        card.innerHTML = `
+          <div class="w-full aspect-[4/3] bg-gray-100 rounded-xl overflow-hidden mb-3 relative shadow-sm">
+            <img src="${property.image}" alt="${property.title}" class="object-cover w-full h-full">
+            
+            <button onclick="toggleFav(${realIndex})" class="absolute top-3 left-3 bg-white/90 backdrop-blur-sm p-1.5 rounded-full shadow-sm hover:scale-110 transition-transform z-10">
+              ${property.isFavorite ? '❤️' : '🤍'}
+            </button>
+
+            ${property.url ? `
+              <a href="${property.url}" target="_blank" rel="noopener noreferrer" class="absolute top-3 right-3 bg-white/90 backdrop-blur-sm text-xs font-semibold px-3 py-1.5 rounded-full shadow-sm hover:bg-white transition-colors z-10">
+                サイト ↗
+              </a>
+            ` : ''}
+
+            <div class="absolute bottom-0 inset-x-0 bg-black/70 p-2 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity z-10">
+              <span class="text-[10px] text-gray-300 font-medium pl-1">写真を変更:</span>
+              <input type="file" accept="image/*" onchange="changeImageFile(event, ${realIndex})" class="block w-36 text-xs text-gray-400 file:mr-2 file:py-0.5 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-rose-500 file:text-white">
+            </div>
+          </div>
+
+          <div class="flex justify-between items-center gap-2 mb-2">
+            <input type="text" value="${property.title}" oninput="updateField(${realIndex}, 'title', this.value)" class="font-bold text-gray-900 text-sm bg-transparent border-b border-transparent hover:border-gray-300 focus:border-rose-500 focus:bg-gray-50 px-1 py-0.5 rounded w-[65%] outline-none">
+            <input type="text" value="${property.price}" oninput="updateField(${realIndex}, 'price', this.value)" class="font-bold text-rose-500 text-sm bg-transparent border-b border-transparent hover:border-gray-300 focus:border-rose-500 focus:bg-gray-50 px-1 py-0.5 rounded w-[35%] text-right outline-none">
+          </div>
+          
+          <div class="flex items-center text-xs text-gray-600 mb-1">
+            <span class="mr-1">🏠</span>
+            <input type="text" value="${property.layout || ''}" placeholder="間取り・駅情報を入力" oninput="updateField(${realIndex}, 'layout', this.value)" class="w-full bg-transparent border-b border-transparent hover:border-gray-300 focus:border-rose-500 focus:bg-gray-50 px-1 py-0.5 rounded outline-none">
+          </div>
+
+          <div class="flex items-center text-[11px] text-gray-400 mb-2">
+            <span class="mr-1">📍</span>
+            <input type="text" value="${property.address || ''}" placeholder="住所を入力" oninput="updateField(${realIndex}, 'address', this.value)" class="w-full bg-transparent border-b border-transparent hover:border-gray-300 focus:border-rose-500 focus:bg-gray-50 px-1 py-0.5 rounded outline-none">
+          </div>
+
+          <div class="mt-1 flex-grow">
+            <textarea
+              placeholder="メモを入力..."
+              rows="2"
+              oninput="updateField(${realIndex}, 'memo', this.value)"
+              class="w-full text-xs p-2 bg-gray-50 border border-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/10 focus:bg-white resize-none transition-all"
+            >${property.memo || ''}</textarea>
+          </div>
+
+          <div class="text-between flex justify-between items-center mt-2 pt-2 border-t border-gray-50">
+            <button onclick="focusMap(${property.lat}, ${property.lng})" class="text-[11px] text-rose-500 font-bold hover:underline">🗺️ 地図をここへ動かす</button>
+            <button onclick="deleteProperty(${realIndex})" class="text-[11px] text-gray-300 hover:text-red-500 transition-colors">削除</button>
+          </div>
+        `;
+        grid.appendChild(card);
+
+        // 地図ピンの配置
+        if (property.lat && property.lng) {
+          const customIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: '🏠',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+          });
+
+          const popupContent = `
+            <div style="width:140px; font-family:sans-serif; font-size:12px;">
+              <b style="display:block; margin-bottom:2px;">${property.title}</b>
+              <span style="color:#f43f5e; font-weight:bold;">${property.price}</span>
+            </div>
+          `;
+
+          const marker = L.marker([property.lat, property.lng], { icon: customIcon, draggable: true })
+            .addTo(markerLayer)
+            .bindPopup(popupContent);
+
+          marker.on('dragend', function (event) {
+            const newPos = event.target.getLatLng();
+            properties[realIndex].lat = newPos.lat;
+            properties[realIndex].lng = newPos.lng;
+            save();
+            renderCompareTable();
+          });
+        }
+      });
+
+      renderCompareTable();
+    }
+
+    function renderCompareTable() {
+      const tbody = document.getElementById('compareTableBody');
+      tbody.innerHTML = '';
+      
+      if (properties.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400 text-xs">データがありません</td></tr>`;
+        return;
+      }
+
+      properties.forEach(p => {
+        const tr = document.createElement('tr');
+        tr.className = "border-b border-gray-100 hover:bg-gray-50 transition-colors";
+        tr.innerHTML = `
+          <td class="p-3 font-medium text-gray-900">${p.title}</td>
+          <td class="p-3 font-bold text-rose-500">${p.price}</td>
+          <td class="p-3 text-gray-500">${p.layout || '-'}</td>
+          <td class="p-3 text-gray-400 text-xs">${p.address || '-'}</td>
+          <td class="p-3 text-gray-400 text-xs truncate max-w-xs">${p.memo || '-'}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // 新規登録（不具合を完全に排除した安全な即時追加処理）
+    document.getElementById('propertyForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      
+      const fileInput = document.getElementById('imageUrl');
+      let finalImg = kyotoImages[Math.floor(Math.random() * kyotoImages.length)];
+      
+      // ★修正：ファイルが【実際に選択されているときだけ】変換を動かすように厳密にガード
+      if (fileInput.files && fileInput.files.length > 0) {
+        try {
+          finalImg = await convertBase64(fileInput.files[0]);
+        } catch (err) {
+          console.error("画像の変換エラー:", err);
+        }
+      }
+
+      const center = map.getCenter();
+      
+      const newProperty = {
+        id: Date.now().toString(),
+        title: document.getElementById('title').value,
+        price: document.getElementById('price').value,
+        layout: document.getElementById('layout').value,
+        address: document.getElementById('address').value || '未設定',
+        url: document.getElementById('url').value,
+        image: finalImg,
+        memo: '',
+        isFavorite: false,
+        lat: center.lat,
+        lng: center.lng
+      };
+
+      properties.unshift(newProperty);
+      save();
+      render();
+      
+      this.reset();
+    });
+
+    function updateField(index, field, value) {
+      properties[index][field] = value;
+      save();
+      renderCompareTable();
+    }
+
+    function focusMap(lat, lng) {
+      if(lat && lng) {
+        map.flyTo([lat, lng], 16);
+      }
+    }
+
+    async function changeImageFile(event, index) {
+      const file = event.target.files[0];
+      if (file) {
+        const base64 = await convertBase64(file);
+        properties[index].image = base64;
+        save();
+        render();
+      }
+    }
+
+    // 安全なデータ変換処理
+    function convertBase64(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) {
+          reject("ファイルがありません");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = (error) => reject(error);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function toggleFav(index) {
+      properties[index].isFavorite = !properties[index].isFavorite;
+      save();
+      render();
+    }
+
+    function toggleFavFilter() {
+      filterFavorites = !filterFavorites;
+      const btn = document.getElementById('favFilterBtn');
+      if (filterFavorites) {
+        btn.className = "text-xs font-medium px-4 py-1.5 bg-rose-500 text-white rounded-full whitespace-nowrap";
+      } else {
+        btn.className = "text-xs font-medium px-4 py-1.5 border border-gray-200 rounded-full hover:bg-gray-50 whitespace-nowrap";
+      }
+      render();
+    }
+
+    function deleteProperty(index) {
+      if (confirm('この物件を削除しますか？')) {
+        properties.splice(index, 1);
+        save();
+        render();
+      }
+    }
+
+    function save() {
+      localStorage.setItem('kyoto_properties_ultimate_v1', JSON.stringify(properties));
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
